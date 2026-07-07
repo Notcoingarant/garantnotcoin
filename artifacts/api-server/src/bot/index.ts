@@ -953,16 +953,22 @@ bot.on("message:text", async (ctx) => {
 
   if (awaiting === "admin_channels" && isAdmin(userId)) {
     const parts = text.trim().split(/\s+/);
-    if (parts.length === 2 && (parts[0] === "deals" || parts[0] === "main")) {
-      const ch = parts[1]!.replace(/^@/, "");
-      if (parts[0] === "deals") setDealsChannel(ch);
-      else setMainChannel(ch);
-      await ctx.reply(`✅ Канал обновлён: @${ch}\n\n${adminChannelsText()}`, {
+    const cmd   = parts[0];
+    const val   = parts[1]?.replace(/^@/, "");
+    if (parts.length === 2 && val && (cmd === "deals" || cmd === "main" || cmd === "support")) {
+      if (cmd === "deals")   setDealsChannel(val);
+      else if (cmd === "main")    setMainChannel(val);
+      else                        setSupportUsername(val);
+      const label = cmd === "deals" ? "Канал сделок" : cmd === "main" ? "Основной канал" : "Поддержка";
+      await ctx.reply(`✅ ${label} обновлён: @${val}\n\n${adminChannelsText()}`, {
         parse_mode: "HTML",
         reply_markup: adminChannelsKeyboard(),
       });
     } else {
-      await ctx.reply("❌ Формат: <code>deals KanalSdelok</code> или <code>main Kanal</code>", { parse_mode: "HTML" });
+      await ctx.reply(
+        "❌ Формат:\n<code>deals КаналСделок</code>\n<code>main ОсновнойКанал</code>\n<code>support АккПоддержки</code>",
+        { parse_mode: "HTML" },
+      );
     }
     return;
   }

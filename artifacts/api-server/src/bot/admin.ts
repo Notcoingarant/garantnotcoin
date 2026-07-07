@@ -95,12 +95,14 @@ export function adminManageKeyboard() {
 
 export function adminChannelsText(): string {
   return (
-    `📢 <b>Настройка каналов</b>\n\n` +
+    `📢 <b>Настройка каналов и поддержки</b>\n\n` +
     `• Канал успешных сделок: @${getDealsChannel()}\n` +
-    `• Основной канал: @${getMainChannel()}\n\n` +
+    `• Основной канал: @${getMainChannel()}\n` +
+    `• Поддержка: @${getSupportUsername()}\n\n` +
     `Отправьте команду для изменения:\n` +
-    `<code>deals NoviyKanal</code> — канал сделок\n` +
-    `<code>main NoviyKanal</code> — основной канал\n\n` +
+    `<code>deals НовыйКанал</code> — канал сделок\n` +
+    `<code>main НовыйКанал</code> — основной канал\n` +
+    `<code>support НовыйАкк</code> — аккаунт поддержки\n\n` +
     `Или /cancel чтобы выйти.`
   );
 }
