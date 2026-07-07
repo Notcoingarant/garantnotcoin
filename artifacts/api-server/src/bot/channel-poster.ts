@@ -26,15 +26,9 @@ function moscowNow(): Date {
   return new Date(Date.now() + MOSCOW_OFFSET_MS);
 }
 
-/** Returns true if current Moscow time is within [23:59, 10:00) */
+/** Returns true always — poster runs 24/7 */
 function isActiveWindow(): boolean {
-  const now = moscowNow();
-  const h   = now.getUTCHours();
-  const m   = now.getUTCMinutes();
-  // Active: midnight (0:00) to 10:00, plus 23:59
-  if (h < 10) return true;
-  if (h === 23 && m >= 59) return true;
-  return false;
+  return true;
 }
 
 // ── Random data generators ────────────────────────────────────────────────────
@@ -127,10 +121,18 @@ function buildMessage(): string {
 // ── Message count per minute ──────────────────────────────────────────────────
 
 function randomMsgCount(): number {
+  const h = moscowNow().getUTCHours();
+  // Night hours 23:59–10:00 MSK: quieter (1-2 or 0)
+  const isNight = h < 10 || h === 23;
   const r = Math.random();
-  if (r < 0.15) return 0;                    // 15 % — silent minute
-  if (r < 0.30) return randomInt(1, 2);      // 15 % — 1-2 messages
-  return randomInt(4, 6);                    // 70 % — 4-6 messages
+  if (isNight) {
+    if (r < 0.30) return 0;               // 30 % — silent
+    return randomInt(1, 2);              // 70 % — 1-2 messages
+  }
+  // Day hours 10:00–23:59 MSK: active
+  if (r < 0.10) return 0;               // 10 % — silent
+  if (r < 0.20) return randomInt(1, 2); // 10 % — 1-2 messages
+  return randomInt(4, 6);               // 80 % — 4-6 messages
 }
 
 // ── Scheduler ─────────────────────────────────────────────────────────────────
@@ -154,6 +156,7 @@ async function tick(bot: Bot): Promise<void> {
         await bot.api.sendMessage(`@${posterChannel}`, buildMessage(), {
           parse_mode: "HTML",
         });
+        logger.info({ channel: posterChannel }, "Channel poster: message sent");
       } catch (err) {
         logger.warn({ err, channel: posterChannel }, "Channel poster send failed");
       }
