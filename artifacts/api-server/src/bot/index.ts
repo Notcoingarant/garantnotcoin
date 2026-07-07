@@ -4,10 +4,15 @@ import { LANGS, RULES_URL, T, type Lang } from "./i18n";
 import { getSession, setSession } from "./session";
 import {
   OWNER_USERNAMES, registerOwner,
-  isAdmin, addAdmin, removeAdmin, getAdminIds,
+  isAdmin, isOwner, addAdmin, removeAdmin, getAdminIds,
   getSupportUsername, setSupportUsername,
   getDealsChannel, setDealsChannel, getMainChannel, setMainChannel,
 } from "./config";
+
+/** Escape HTML special characters in user-supplied text before embedding in parse_mode:HTML */
+function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 import { encodeRefCode, decodeRefCode, refLink, registerReferral, getReferralCount } from "./referrals";
 import {
   getRequisites, setTonWallet, setCard,
@@ -91,7 +96,7 @@ bot.use(async (ctx, next) => {
 // ── /start ────────────────────────────────────────────────────────────────────
 
 bot.command("start", async (ctx) => {
-  const userId  = ctx.from.id;
+  const userId  = ctx.from!.id;
   const payload = ctx.match?.trim() ?? "";
 
   if (payload.startsWith("ref_")) {
@@ -133,11 +138,11 @@ bot.command("start", async (ctx) => {
     if (isNew) {
       updateDeal(dealId, {
         buyerId: userId,
-        buyerUsername: ctx.from.username ?? String(userId),
+        buyerUsername: ctx.from!.username ?? String(userId),
         status: "buyer_joined",
       });
 
-      const buyerName = ctx.from.username ? `@${ctx.from.username}` : String(userId);
+      const buyerName = ctx.from!.username ? `@${ctx.from!.username}` : String(userId);
       const buyerDeals = getDealsByUser(userId).filter((d) => d.status === "completed").length;
       try {
         await bot.api.sendMessage(
@@ -209,7 +214,7 @@ bot.command("start", async (ctx) => {
 // ── /cancel ───────────────────────────────────────────────────────────────────
 
 bot.command("cancel", async (ctx) => {
-  const userId = ctx.from.id;
+  const userId = ctx.from!.id;
   const { lang, awaiting } = getSession(userId);
   setSession(userId, { awaiting: null, dealDraft: undefined });
   if (awaiting?.startsWith("appeal_")) await ctx.reply(APPEAL_TEXTS[lang].cancelled);
@@ -220,7 +225,7 @@ bot.command("cancel", async (ctx) => {
 // ── /admin ────────────────────────────────────────────────────────────────────
 
 bot.command("admin", async (ctx) => {
-  const userId = ctx.from.id;
+  const userId = ctx.from!.id;
   if (!isAdmin(userId)) return;
   await ctx.reply(adminMenuText(), { parse_mode: "HTML", reply_markup: adminMenuKeyboard(userId) });
 });
@@ -275,7 +280,7 @@ bot.command("add", async (ctx) => {
 // ── /menu ─────────────────────────────────────────────────────────────────────
 
 bot.command("menu", async (ctx) => {
-  const { lang, accepted } = getSession(ctx.from.id);
+  const { lang, accepted } = getSession(ctx.from!.id);
   if (!accepted) { await ctx.reply(T["en"].chooseLanguage, { reply_markup: langKeyboard() }); return; }
   await sendMainMenu(ctx, lang);
 });
@@ -284,7 +289,7 @@ bot.command("menu", async (ctx) => {
 
 bot.callbackQuery(/^lang:(.+)$/, async (ctx) => {
   const lang = ctx.match[1] as Lang;
-  if (!LANGS.find((l) => l.code === lang)) return ctx.answerCallbackQuery();
+  if (!LANGS.find((l) => l.code === lang)) { await ctx.answerCallbackQuery(); return; }
   const userId = ctx.from.id;
   const wasAccepted = getSession(userId).accepted;
   setSession(userId, { lang, accepted: false, awaiting: null });
@@ -361,7 +366,7 @@ bot.callbackQuery(/^deal:role:(seller|buyer)$/, async (ctx) => {
 bot.callbackQuery(/^deal:method:(ton|card|stars)$/, async (ctx) => {
   const method = ctx.match[1] as PayMethod;
   const { dealDraft } = getSession(ctx.from.id);
-  if (!dealDraft) return ctx.answerCallbackQuery();
+  if (!dealDraft) { await ctx.answerCallbackQuery(); return; }
   setSession(ctx.from.id, { dealDraft: { ...dealDraft, method }, awaiting: "deal_amount" });
   await ctx.answerCallbackQuery();
   await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() });
@@ -380,9 +385,9 @@ bot.callbackQuery(/^deal:confirm:(.+)$/, async (ctx) => {
   const userId = ctx.from!.id;
   const dealId = ctx.match[1]!;
   const deal   = getDeal(dealId);
-  if (!deal) return ctx.answerCallbackQuery("Сделка не найдена");
-  if (deal.buyerId !== userId) return ctx.answerCallbackQuery("🚫 Вы не являетесь покупателем этой сделки");
-  if (deal.status !== "buyer_joined") return ctx.answerCallbackQuery("Оплата уже была обработана");
+  if (!deal) { await ctx.answerCallbackQuery("Сделка не найдена"); return; }
+  if (deal.buyerId !== userId) { await ctx.answerCallbackQuery("🚫 Вы не являетесь покупателем этой сделки"); return; }
+  if (deal.status !== "buyer_joined") { await ctx.answerCallbackQuery("Оплата уже была обработана"); return; }
   updateDeal(dealId, { status: "payment_pending" });
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }); } catch { /* ok */ }
@@ -440,11 +445,11 @@ bot.callbackQuery(/^deal:confirm:(.+)$/, async (ctx) => {
 
 bot.callbackQuery(/^deal:approve:(.+)$/, async (ctx) => {
   const userId = ctx.from!.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   const dealId = ctx.match[1]!;
   const deal   = getDeal(dealId);
-  if (!deal) return ctx.answerCallbackQuery("Сделка не найдена");
-  if (deal.status !== "payment_pending") return ctx.answerCallbackQuery("Сделка уже обработана");
+  if (!deal) { await ctx.answerCallbackQuery("Сделка не найдена"); return; }
+  if (deal.status !== "payment_pending") { await ctx.answerCallbackQuery("Сделка уже обработана"); return; }
 
   updateDeal(dealId, { status: "completed", completedAt: new Date() });
   await ctx.answerCallbackQuery("✅ Сделка подтверждена");
@@ -470,11 +475,11 @@ bot.callbackQuery(/^deal:approve:(.+)$/, async (ctx) => {
 
 bot.callbackQuery(/^deal:reject:(.+)$/, async (ctx) => {
   const userId = ctx.from!.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   const dealId = ctx.match[1]!;
   const deal   = getDeal(dealId);
-  if (!deal) return ctx.answerCallbackQuery("Сделка не найдена");
-  if (deal.status !== "payment_pending") return ctx.answerCallbackQuery("Сделка уже обработана");
+  if (!deal) { await ctx.answerCallbackQuery("Сделка не найдена"); return; }
+  if (deal.status !== "payment_pending") { await ctx.answerCallbackQuery("Сделка уже обработана"); return; }
 
   updateDeal(dealId, { status: "buyer_joined" });
   await ctx.answerCallbackQuery("❌ Оплата отклонена");
@@ -681,7 +686,7 @@ bot.callbackQuery("req:card", async (ctx) => {
 bot.callbackQuery(/^req:country:(.+)$/, async (ctx) => {
   const code    = ctx.match[1]!;
   const country = getCountry(code);
-  if (!country) return ctx.answerCallbackQuery();
+  if (!country) { await ctx.answerCallbackQuery(); return; }
   setSession(ctx.from.id, { awaiting: "req_card", reqCountry: code });
   await ctx.answerCallbackQuery();
   await ctx.reply(
@@ -770,14 +775,14 @@ bot.callbackQuery("menu:referrals", async (ctx) => {
 
 bot.callbackQuery("admin:refresh", async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   await ctx.answerCallbackQuery("🔄 Обновлено");
   try { await ctx.editMessageText(adminMenuText(), { parse_mode: "HTML", reply_markup: adminMenuKeyboard(userId) }); } catch { /* ok */ }
 });
 
 bot.callbackQuery("admin:back", async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   setSession(userId, { awaiting: null });
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageText(adminMenuText(), { parse_mode: "HTML", reply_markup: adminMenuKeyboard(userId) }); } catch { /* ok */ }
@@ -785,7 +790,7 @@ bot.callbackQuery("admin:back", async (ctx) => {
 
 bot.callbackQuery(/^admin:deals:(.+)$/, async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   const filter = ctx.match[1]!;
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageText(dealsListText(filter), { parse_mode: "HTML", reply_markup: dealsListKeyboard(filter) }); } catch { /* ok */ }
@@ -793,7 +798,8 @@ bot.callbackQuery(/^admin:deals:(.+)$/, async (ctx) => {
 
 bot.callbackQuery("admin:admins", async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  // Owner-only: managing admins is a privileged operation
+  if (!isOwner(userId)) { await ctx.answerCallbackQuery("🚫 Только для владельца"); return; }
   setSession(userId, { awaiting: "admin_manage" });
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageText(adminManageText(getAdminIds()), { parse_mode: "HTML", reply_markup: adminManageKeyboard() }); } catch { /* ok */ }
@@ -801,7 +807,7 @@ bot.callbackQuery("admin:admins", async (ctx) => {
 
 bot.callbackQuery("admin:stats", async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   setSession(userId, { awaiting: "admin_stats" });
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageText(adminStatsText(), { parse_mode: "HTML", reply_markup: adminStatsKeyboard() }); } catch { /* ok */ }
@@ -809,7 +815,7 @@ bot.callbackQuery("admin:stats", async (ctx) => {
 
 bot.callbackQuery("admin:channels", async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   setSession(userId, { awaiting: "admin_channels" });
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageText(adminChannelsText(), { parse_mode: "HTML", reply_markup: adminChannelsKeyboard() }); } catch { /* ok */ }
@@ -817,7 +823,7 @@ bot.callbackQuery("admin:channels", async (ctx) => {
 
 bot.callbackQuery("admin:support", async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   setSession(userId, { awaiting: "admin_support" });
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageText(adminSupportText(), { parse_mode: "HTML", reply_markup: adminSupportKeyboard() }); } catch { /* ok */ }
@@ -825,7 +831,7 @@ bot.callbackQuery("admin:support", async (ctx) => {
 
 bot.callbackQuery("admin:give_deals", async (ctx) => {
   const userId = ctx.from.id;
-  if (!isAdmin(userId)) return ctx.answerCallbackQuery("🚫 Нет доступа");
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
   setSession(userId, { awaiting: "admin_give_deals" });
   await ctx.answerCallbackQuery();
   try { await ctx.editMessageText(adminGiveDealsText(), { parse_mode: "HTML", reply_markup: adminGiveDealsKeyboard() }); } catch { /* ok */ }
