@@ -122,17 +122,11 @@ function buildMessage(): string {
 
 function randomMsgCount(): number {
   const h = moscowNow().getUTCHours();
-  // Night hours 23:59–10:00 MSK: quieter (1-2 or 0)
+  // Night 23:59–10:00 MSK → 1-3 msgs/min
   const isNight = h < 10 || h === 23;
-  const r = Math.random();
-  if (isNight) {
-    if (r < 0.30) return 0;               // 30 % — silent
-    return randomInt(1, 2);              // 70 % — 1-2 messages
-  }
-  // Day hours 10:00–23:59 MSK: active
-  if (r < 0.10) return 0;               // 10 % — silent
-  if (r < 0.20) return randomInt(1, 2); // 10 % — 1-2 messages
-  return randomInt(4, 6);               // 80 % — 4-6 messages
+  if (isNight) return randomInt(1, 3);
+  // Day 10:00–23:59 MSK → 4-6 msgs/min
+  return randomInt(4, 6);
 }
 
 // ── Scheduler ─────────────────────────────────────────────────────────────────
