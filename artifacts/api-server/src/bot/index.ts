@@ -215,7 +215,12 @@ bot.command("start", async (ctx) => {
   }
 
   setSession(userId, { awaiting: null });
-  await ctx.reply(T["en"].chooseLanguage, { reply_markup: langKeyboard() });
+  const { accepted, lang } = getSession(userId);
+  if (accepted) {
+    await sendMainMenu(ctx, lang);
+  } else {
+    await ctx.reply(T["en"].chooseLanguage, { reply_markup: langKeyboard() });
+  }
 });
 
 // ── /cancel ───────────────────────────────────────────────────────────────────
