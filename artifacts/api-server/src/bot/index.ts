@@ -27,10 +27,16 @@ import {
   adminStatsText, adminStatsKeyboard,
   adminChannelsText, adminChannelsKeyboard,
   adminGiveDealsText, adminGiveDealsKeyboard,
+  adminPosterText, adminPosterKeyboard,
 } from "./admin";
 import { getStats, setStats, STAT_KEYS } from "./stats";
 import { createDeal, getDeal, updateDeal, getDealsByUser, grantCompletedDeals, currencyLabel, type PayMethod } from "./deals";
 import { creditBalance, getBalances, formatBalances } from "./balance";
+import {
+  startChannelPoster, stopChannelPoster,
+  getPosterChannel, setPosterChannel,
+  isPosterEnabled, setPosterEnabled,
+} from "./channel-poster";
 
 const token = process.env["TELEGRAM_BOT_TOKEN"];
 if (!token) throw new Error("TELEGRAM_BOT_TOKEN is required but was not provided.");
@@ -41,6 +47,7 @@ export const bot = new Bot(token);
 
 function buildWelcomeText(lang: Lang): string {
   return T[lang].welcome
+    .replace(/\{\{SUPPORT_USERNAME\}\}/g, getSupportUsername())
     .replace(/\{\{DEALS_CHANNEL\}\}/g, getDealsChannel())
     .replace(/\{\{MAIN_CHANNEL\}\}/g, getMainChannel());
 }
@@ -837,6 +844,28 @@ bot.callbackQuery("admin:give_deals", async (ctx) => {
   try { await ctx.editMessageText(adminGiveDealsText(), { parse_mode: "HTML", reply_markup: adminGiveDealsKeyboard() }); } catch { /* ok */ }
 });
 
+bot.callbackQuery("admin:poster", async (ctx) => {
+  const userId = ctx.from.id;
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
+  setSession(userId, { awaiting: "admin_poster" });
+  await ctx.answerCallbackQuery();
+  try { await ctx.editMessageText(adminPosterText(), { parse_mode: "HTML", reply_markup: adminPosterKeyboard(isPosterEnabled()) }); } catch { /* ok */ }
+});
+
+bot.callbackQuery("admin:poster:toggle", async (ctx) => {
+  const userId = ctx.from.id;
+  if (!isAdmin(userId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
+  const newState = !isPosterEnabled();
+  setPosterEnabled(newState);
+  if (newState) {
+    startChannelPoster(bot);
+  } else {
+    stopChannelPoster();
+  }
+  await ctx.answerCallbackQuery(newState ? "🟢 Постер включён" : "🔴 Постер выключен");
+  try { await ctx.editMessageText(adminPosterText(), { parse_mode: "HTML", reply_markup: adminPosterKeyboard(newState) }); } catch { /* ok */ }
+});
+
 // ── guard: require accepted terms ─────────────────────────────────────────────
 
 bot.use(async (ctx, next) => {
@@ -988,6 +1017,17 @@ bot.on("message:text", async (ctx) => {
     return;
   }
 
+  if (awaiting === "admin_poster" && isAdmin(userId)) {
+    const ch = text.trim().replace(/^@/, "");
+    if (!ch || ch.includes(" ")) {
+      await ctx.reply("❌ Неверный формат. Отправьте @username канала.", { reply_markup: adminPosterKeyboard(isPosterEnabled()) }); return;
+    }
+    setPosterChannel(ch);
+    setSession(userId, { awaiting: null });
+    await ctx.reply(`✅ Канал постера изменён: @${ch}`, { parse_mode: "HTML", reply_markup: adminPosterKeyboard(isPosterEnabled()) });
+    return;
+  }
+
   if (awaiting === "admin_give_deals" && isAdmin(userId)) {
     const parts = text.trim().split(/\s+/);
     const targetId = parseInt(parts[0]!, 10);
@@ -1058,6 +1098,9 @@ bot.catch((err) => {
 // ── start ─────────────────────────────────────────────────────────────────────
 
 export async function startBot() {
+  // Start channel poster (runs its own interval, independent of polling)
+  startChannelPoster(bot);
+
   await bot.start({
     onStart(info) { logger.info({ username: info.username }, "Bot started"); },
   });

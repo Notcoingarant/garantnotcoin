@@ -2,6 +2,7 @@ import { InlineKeyboard } from "grammy";
 import { isOwner, isAdmin, addAdmin, removeAdmin, getAdminIds, getSupportUsername, getDealsChannel, getMainChannel } from "./config";
 import { getAllDeals, getDealsByStatus, statusEmoji, statusLabel, updateDeal } from "./deals";
 import { getStats, STAT_KEYS } from "./stats";
+import { getPosterChannel, isPosterEnabled } from "./channel-poster";
 
 export { isAdmin, isOwner };
 
@@ -27,12 +28,14 @@ export function adminMenuText(): string {
 }
 
 export function adminMenuKeyboard(userId: number) {
+  const posterStatus = isPosterEnabled() ? "🟢" : "🔴";
   const kb = new InlineKeyboard()
     .text("🆕 Новые", "admin:deals:new").text("⏳ На проверке", "admin:deals:payment_pending").row()
     .text("💰 Оплаченные", "admin:deals:paid").text("✅ Завершённые", "admin:deals:completed").row()
     .text("⚠️ Споры", "admin:deals:disputed").text("📋 Все сделки", "admin:deals:all").row()
     .text("📊 Статистика", "admin:stats").text("📢 Каналы", "admin:channels").row()
-    .text("🎧 Поддержка", "admin:support").text("🏆 Выдать сделки", "admin:give_deals").row();
+    .text("🎧 Поддержка", "admin:support").text("🏆 Выдать сделки", "admin:give_deals").row()
+    .text(`${posterStatus} Постер канала`, "admin:poster").row();
 
   if (isOwner(userId)) {
     kb.text("👥 Управление админами", "admin:admins").row();
@@ -134,6 +137,26 @@ export function adminSupportText(): string {
 
 export function adminSupportKeyboard() {
   return new InlineKeyboard().text("⬅️ Назад", "admin:back");
+}
+
+export function adminPosterText(): string {
+  const enabled = isPosterEnabled();
+  const ch      = getPosterChannel();
+  return (
+    `📡 <b>Постер канала</b>\n\n` +
+    `Статус: ${enabled ? "🟢 Включён" : "🔴 Выключен"}\n` +
+    `Канал: @${ch}\n\n` +
+    `Время работы: 23:59 – 10:00 МСК\n` +
+    `Частота: 4-6 сообщений/мин (иногда 1-2 или 0)\n\n` +
+    `Для смены канала отправьте его @username (без @).\n` +
+    `Или /cancel чтобы выйти.`
+  );
+}
+
+export function adminPosterKeyboard(enabled: boolean) {
+  return new InlineKeyboard()
+    .text(enabled ? "🔴 Выключить постер" : "🟢 Включить постер", "admin:poster:toggle").row()
+    .text("⬅️ Назад", "admin:back");
 }
 
 export function markDealPaid(dealId: string) {

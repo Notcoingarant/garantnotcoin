@@ -54,7 +54,7 @@ export const T: Record<Lang, Strings> = {
       "💳 Удобный и быстрый вывод средств.\n\n" +
       "• Комиссия сервиса: 1%\n" +
       "• Режим работы: 24/7\n" +
-      "• Техническая поддержка: @NotcoinXGram\n" +
+      "• Техническая поддержка: @{{SUPPORT_USERNAME}}\n" +
       "• Успешные сделки - @{{DEALS_CHANNEL}}\n" +
       "• Наш канал - @{{MAIN_CHANNEL}}\n\n" +
       "🛡 Выберите нужный раздел ниже:",
@@ -107,7 +107,7 @@ export const T: Record<Lang, Strings> = {
       "💳 Convenient and fast withdrawal of funds.\n\n" +
       "• Service commission: 1%\n" +
       "• Working hours: 24/7\n" +
-      "• Technical support: @NotcoinXGram\n" +
+      "• Technical support: @{{SUPPORT_USERNAME}}\n" +
       "• Successful deals - @{{DEALS_CHANNEL}}\n" +
       "• Our channel - @{{MAIN_CHANNEL}}\n\n" +
       "🛡 Select the section you need below:",
@@ -160,7 +160,7 @@ export const T: Record<Lang, Strings> = {
       "💳 سحب مريح وسريع للأموال.\n\n" +
       "• عمولة الخدمة: 1%\n" +
       "• ساعات العمل: 24/7\n" +
-      "• الدعم الفني: @NotcoinXGram\n" +
+      "• الدعم الفني: @{{SUPPORT_USERNAME}}\n" +
       "• الصفقات الناجحة - @{{DEALS_CHANNEL}}\n" +
       "• قناتنا - @{{MAIN_CHANNEL}}\n\n" +
       "🛡 اختر القسم المطلوب أدناه:",
@@ -213,7 +213,7 @@ export const T: Record<Lang, Strings> = {
       "💳 便捷快速的资金提取。\n\n" +
       "• 服务佣金：1%\n" +
       "• 工作时间：24/7\n" +
-      "• 技术支持：@NotcoinXGram\n" +
+      "• 技术支持：@{{SUPPORT_USERNAME}}\n" +
       "• 成功交易 - @{{DEALS_CHANNEL}}\n" +
       "• 我们的频道 - @{{MAIN_CHANNEL}}\n\n" +
       "🛡 请在下方选择您需要的部分：",
