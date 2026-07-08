@@ -45,6 +45,14 @@ export const bot = new Bot(token);
 
 // ── Welcome text with dynamic channel placeholders ────────────────────────────
 
+async function notifyAdmins(text: string, kb?: InlineKeyboard): Promise<void> {
+  for (const adminId of getAdminIds()) {
+    try {
+      await bot.api.sendMessage(adminId, text, { parse_mode: "HTML", reply_markup: kb });
+    } catch { /* admin may not have started the bot */ }
+  }
+}
+
 function buildWelcomeText(lang: Lang): string {
   return T[lang].welcome
     .replace(/\{\{SUPPORT_USERNAME\}\}/g, getSupportUsername())
@@ -161,6 +169,15 @@ bot.command("start", async (ctx) => {
           { parse_mode: "HTML" },
         );
       } catch { /* seller may not have started bot */ }
+
+      await notifyAdmins(
+        `👤 <b>Покупатель присоединился к сделке</b>\n\n` +
+        `ID сделки: #<code>${dealId}</code>\n` +
+        `Покупатель: ${buyerName} (<code>${userId}</code>)\n` +
+        `Продавец: @${deal.sellerUsername} (<code>${deal.sellerId}</code>)\n` +
+        `💰 Сумма: ${deal.amount} ${deal.currency}\n` +
+        `⚠️ Описание: ${deal.description}`,
+      );
     }
 
     const sellerReq = getRequisites(deal.sellerId);
@@ -434,7 +451,7 @@ bot.callbackQuery(/^deal:confirm:(.+)$/, async (ctx) => {
   } catch { /* ok */ }
 
   const adminNotifText =
-    `🔔 <b>Новая оплата на проверке</b>\n\n` +
+    `💰 <b>Новая оплата на проверке</b>\n\n` +
     `Сделка: #<code>${dealId}</code>\n` +
     `Покупатель: @${deal.buyerUsername ?? "?"} (<code>${deal.buyerId}</code>)\n` +
     `Продавец: @${deal.sellerUsername} (<code>${deal.sellerId}</code>)\n` +
@@ -443,14 +460,7 @@ bot.callbackQuery(/^deal:confirm:(.+)$/, async (ctx) => {
   const adminNotifKb = new InlineKeyboard()
     .text("✅ Подтвердить оплату", `deal:approve:${dealId}`)
     .text("❌ Отклонить", `deal:reject:${dealId}`);
-  for (const adminId of getAdminIds()) {
-    try {
-      await bot.api.sendMessage(adminId, adminNotifText, {
-        parse_mode: "HTML",
-        reply_markup: adminNotifKb,
-      });
-    } catch { /* admin may not have started bot */ }
-  }
+  await notifyAdmins(adminNotifText, adminNotifKb);
 });
 
 // ── Admin: approve / reject payment ──────────────────────────────────────────
@@ -483,6 +493,16 @@ bot.callbackQuery(/^deal:approve:(.+)$/, async (ctx) => {
       { parse_mode: "HTML" },
     );
   } catch { /* ok */ }
+
+  await notifyAdmins(
+    `✅ <b>Сделка завершена</b>\n\n` +
+    `ID: #<code>${dealId}</code>\n` +
+    `Покупатель: @${deal.buyerUsername ?? "?"} (<code>${deal.buyerId}</code>)\n` +
+    `Продавец: @${deal.sellerUsername} (<code>${deal.sellerId}</code>)\n` +
+    `💰 Сумма: ${deal.amount} ${deal.currency}\n` +
+    `⚠️ Товар: ${deal.description}\n` +
+    `Подтвердил: <code>${userId}</code>`,
+  );
 });
 
 bot.callbackQuery(/^deal:reject:(.+)$/, async (ctx) => {
@@ -924,6 +944,14 @@ bot.on("message:text", async (ctx) => {
     });
     const botUsername = ctx.me.username;
     const dealLink = `https://t.me/${botUsername}?start=deal_${deal.id}`;
+
+    await notifyAdmins(
+      `🆕 <b>Создана новая сделка</b>\n\n` +
+      `ID: #<code>${deal.id}</code>\n` +
+      `Продавец: @${deal.sellerUsername} (<code>${deal.sellerId}</code>)\n` +
+      `💰 Сумма: ${deal.amount} ${deal.currency}\n` +
+      `⚠️ Описание: ${deal.description}`,
+    );
 
     await ctx.reply(
       `✅ <b>Сделка успешно создана!</b>\n\n` +
