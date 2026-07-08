@@ -128,7 +128,11 @@ function buildMessage(): string {
 // ── Message count per minute ──────────────────────────────────────────────────
 
 function randomMsgCount(): number {
-  const h = moscowNow().getUTCHours();
+  const now = moscowNow();
+  // Once every 60 minutes (top of the hour) — just 1 deal, regardless of time of day
+  if (now.getUTCMinutes() === 0) return 1;
+
+  const h = now.getUTCHours();
   // Night 23:59–10:00 MSK → 1-3 msgs/min
   const isNight = h < 10 || h === 23;
   if (isNight) return randomInt(1, 3);
