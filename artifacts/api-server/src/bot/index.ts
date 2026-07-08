@@ -177,6 +177,9 @@ bot.command("start", async (ctx) => {
         `Продавец: @${deal.sellerUsername} (<code>${deal.sellerId}</code>)\n` +
         `💰 Сумма: ${deal.amount} ${deal.currency}\n` +
         `⚠️ Описание: ${deal.description}`,
+        new InlineKeyboard()
+          .text("✅ Подтвердить участие", `deal:join_approve:${dealId}`)
+          .text("❌ Отклонить участие", `deal:join_reject:${dealId}`),
       );
     }
 
@@ -555,6 +558,68 @@ bot.callbackQuery(/^deal:reject:(.+)$/, async (ctx) => {
       deal.buyerId!,
       `❌ <b>Оплата не подтверждена.</b>\n\nСделка #<code>${dealId}</code>\n💰 Сумма: ${deal.amount} ${deal.currency}\n\nАдминистратор не смог подтвердить платёж. Пожалуйста, обратитесь в поддержку или попробуйте снова.`,
       { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("🏦 В меню", "menu:back") },
+    );
+  } catch { /* ok */ }
+});
+
+bot.callbackQuery(/^deal:join_approve:(.+)$/, async (ctx) => {
+  const adminId = ctx.from!.id;
+  if (!isAdmin(adminId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
+  const dealId = ctx.match[1]!;
+  const deal   = getDeal(dealId);
+  if (!deal) { await ctx.answerCallbackQuery("Сделка не найдена"); return; }
+  if (deal.status !== "buyer_joined") { await ctx.answerCallbackQuery("Уже обработано"); return; }
+
+  await ctx.answerCallbackQuery("✅ Участие подтверждено");
+  try { await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }); } catch { /* ok */ }
+  await ctx.reply(`✅ Участие покупателя в сделке #<code>${dealId}</code> подтверждено.`, { parse_mode: "HTML" });
+
+  try {
+    await bot.api.sendMessage(
+      deal.buyerId!,
+      `✅ <b>Администратор подтвердил ваше участие в сделке #<code>${dealId}</code></b>\n\nМожете переходить к оплате.`,
+      { parse_mode: "HTML" },
+    );
+  } catch { /* ok */ }
+  try {
+    await bot.api.sendMessage(
+      deal.sellerId,
+      `✅ Администратор подтвердил участие покупателя @${deal.buyerUsername ?? "?"} в сделке #<code>${dealId}</code>.`,
+      { parse_mode: "HTML" },
+    );
+  } catch { /* ok */ }
+});
+
+bot.callbackQuery(/^deal:join_reject:(.+)$/, async (ctx) => {
+  const adminId = ctx.from!.id;
+  if (!isAdmin(adminId)) { await ctx.answerCallbackQuery("🚫 Нет доступа"); return; }
+  const dealId = ctx.match[1]!;
+  const deal   = getDeal(dealId);
+  if (!deal) { await ctx.answerCallbackQuery("Сделка не найдена"); return; }
+  if (deal.status !== "buyer_joined") { await ctx.answerCallbackQuery("Уже обработано"); return; }
+
+  const rejectedBuyerId = deal.buyerId;
+  const rejectedBuyerUsername = deal.buyerUsername;
+  updateDeal(dealId, { buyerId: undefined, buyerUsername: undefined, status: "new" });
+
+  await ctx.answerCallbackQuery("❌ Участие отклонено");
+  try { await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }); } catch { /* ok */ }
+  await ctx.reply(`❌ Участие покупателя @${rejectedBuyerUsername ?? "?"} в сделке #<code>${dealId}</code> отклонено.`, { parse_mode: "HTML" });
+
+  if (rejectedBuyerId) {
+    try {
+      await bot.api.sendMessage(
+        rejectedBuyerId,
+        `❌ <b>Администратор отклонил ваше участие в сделке #<code>${dealId}</code></b>\n\nОбратитесь в поддержку, если считаете это ошибкой.`,
+        { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("🏦 В меню", "menu:back") },
+      );
+    } catch { /* ok */ }
+  }
+  try {
+    await bot.api.sendMessage(
+      deal.sellerId,
+      `❌ Администратор отклонил участие покупателя @${rejectedBuyerUsername ?? "?"} в сделке #<code>${dealId}</code>. Сделка снова открыта для нового покупателя.`,
+      { parse_mode: "HTML" },
     );
   } catch { /* ok */ }
 });
