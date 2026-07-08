@@ -48,26 +48,33 @@ function randomDealId(): string {
 type Currency = "usd" | "usdt" | "ton" | "rub";
 
 function randomAmount(): { text: string; currency: Currency } {
+  // Most deals are small/modest; only rarely a bigger one.
+  const small = Math.random() < 0.65; // 65% of deals are small
+
   const pick = Math.random();
   if (pick < 0.30) {
-    // USD: $X XXX.XX
-    const whole = randomInt(50, 2500);
+    // USD
+    const whole = small ? randomInt(3, 120) : randomInt(120, 800);
     const cents = randomInt(0, 99).toString().padStart(2, "0");
     const formatted = whole >= 1000
       ? `${Math.floor(whole / 1000)} ${(whole % 1000).toString().padStart(3, "0")}.${cents}`
       : `${whole}.${cents}`;
-    return { text: `$${formatted}`, currency: "usd" };
+    return { text: `${formatted}`, currency: "usd" };
   } else if (pick < 0.55) {
     // USDT
-    const val = (randomInt(100, 2000) + Math.random()).toFixed(2);
+    const val = small
+      ? (randomInt(2, 100) + Math.random()).toFixed(2)
+      : (randomInt(100, 600) + Math.random()).toFixed(2);
     return { text: `${val} USDT`, currency: "usdt" };
   } else if (pick < 0.80) {
     // TON
-    const val = (randomInt(10, 500) + Math.random()).toFixed(2);
+    const val = small
+      ? (randomInt(1, 40) + Math.random()).toFixed(2)
+      : (randomInt(40, 150) + Math.random()).toFixed(2);
     return { text: `${val} TON`, currency: "ton" };
   } else {
-    // RUB: X XXX ₽
-    const val = randomInt(5000, 150000);
+    // RUB
+    const val = small ? randomInt(300, 8000) : randomInt(8000, 40000);
     const formatted = val >= 10000
       ? `${Math.floor(val / 1000)} ${(val % 1000).toString().padStart(3, "0")}`
       : val.toString();
