@@ -132,8 +132,11 @@ function randomMsgCount(): number {
   // Night 23:59–10:00 MSK → 1-3 msgs/min
   const isNight = h < 10 || h === 23;
   if (isNight) return randomInt(1, 3);
-  // Day 10:00–23:59 MSK → 4-6 msgs/min
-  return randomInt(4, 6);
+  // Day 10:00–23:59 MSK → 2-4 msgs/min, weighted toward 2-3 (4 is rarer)
+  const r = Math.random();
+  if (r < 0.45) return 2;
+  if (r < 0.80) return 3;
+  return 4;
 }
 
 // ── Scheduler ─────────────────────────────────────────────────────────────────
