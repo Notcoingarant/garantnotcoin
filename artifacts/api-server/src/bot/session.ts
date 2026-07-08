@@ -10,6 +10,7 @@ export type AwaitingInput =
   | "admin_channels"
   | "admin_give_deals"
   | "admin_poster"
+  | "topup_balance"
   | "req_ton"
   | "req_card"
   | "deal_amount"

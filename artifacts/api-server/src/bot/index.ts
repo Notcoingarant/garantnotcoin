@@ -259,51 +259,83 @@ bot.command("admin", async (ctx) => {
   await ctx.reply(adminMenuText(), { parse_mode: "HTML", reply_markup: adminMenuKeyboard(userId) });
 });
 
-// ── /add <userId> <amount> <currency>  (admin only) ──────────────────────────
+// ── /add — self top-up for anyone, or admin crediting another user ──────────
+// Non-admin usage:  /add <сумма> <валюта>            → credits own balance
+// Admin usage:      /add <userId> <сумма> <валюта>   → credits target user's balance
 
 bot.command("add", async (ctx) => {
   const userId = ctx.from!.id;
-  if (!isAdmin(userId)) return;
+  const parts  = (ctx.match ?? "").trim().split(/\s+/).filter(Boolean);
+  const admin  = isAdmin(userId);
 
-  const parts = (ctx.match ?? "").trim().split(/\s+/);
-  if (parts.length < 3 || parts[0] === "") {
+  if (admin && parts.length >= 3) {
+    // Admin crediting another user's balance
+    const targetId = parseInt(parts[0]!, 10);
+    const amount   = parseFloat(parts[1]!.replace(",", "."));
+    const currency = parts[2]!.toUpperCase();
+
+    if (isNaN(targetId) || targetId <= 0) {
+      await ctx.reply("❌ Неверный userId.", { parse_mode: "HTML" }); return;
+    }
+    if (isNaN(amount) || amount <= 0) {
+      await ctx.reply("❌ Сумма должна быть больше нуля.", { parse_mode: "HTML" }); return;
+    }
+
+    let newBalance: number;
+    try {
+      newBalance = creditBalance(targetId, currency, amount);
+    } catch (e: any) {
+      await ctx.reply(`❌ ${e.message}`, { parse_mode: "HTML" }); return;
+    }
+
     await ctx.reply(
-      "❌ Формат: <code>/add &lt;userId&gt; &lt;сумма&gt; &lt;валюта&gt;</code>\n\nПример: <code>/add 123456789 100 TON</code>",
+      `✅ Пополнено:\nПользователь: <code>${targetId}</code>\nСумма: +${amount} ${currency}\nНовый баланс: <b>${newBalance} ${currency}</b>`,
       { parse_mode: "HTML" },
+    );
+
+    try {
+      await bot.api.sendMessage(
+        targetId,
+        `✅ <b>Ваш баланс пополнен</b>\n\n+${amount} ${currency}\n\nПроверьте баланс в разделе 💲 Баланс.`,
+        { parse_mode: "HTML" },
+      );
+    } catch { /* user may not have started bot */ }
+
+    await notifyAdmins(
+      `➕ <b>Пополнение баланса (админом)</b>\n\n` +
+      `Кем: @${ctx.from!.username ?? "?"} (<code>${userId}</code>)\n` +
+      `Пользователю: <code>${targetId}</code>\n` +
+      `Сумма: +${amount} ${currency}`,
     );
     return;
   }
 
-  const targetId = parseInt(parts[0]!, 10);
-  const amount   = parseFloat(parts[1]!.replace(",", "."));
-  const currency = parts[2]!.toUpperCase();
-
-  if (isNaN(targetId) || targetId <= 0) {
-    await ctx.reply("❌ Неверный userId.", { parse_mode: "HTML" }); return;
+  // Self top-up — available to everyone
+  if (parts.length < 2) {
+    await ctx.reply(
+      "❌ Формат: <code>/add &lt;сумма&gt; &lt;валюта&gt;</code>\n\nПример: <code>/add 100 TON</code>",
+      { parse_mode: "HTML" },
+    );
+    return;
   }
+  const amount   = parseFloat(parts[0]!.replace(",", "."));
+  const currency = parts[1]!.toUpperCase();
   if (isNaN(amount) || amount <= 0) {
     await ctx.reply("❌ Сумма должна быть больше нуля.", { parse_mode: "HTML" }); return;
   }
 
-  let newBalance: number;
-  try {
-    newBalance = creditBalance(targetId, currency, amount);
-  } catch (e: any) {
-    await ctx.reply(`❌ ${e.message}`, { parse_mode: "HTML" }); return;
-  }
-
+  const newBalance = creditBalance(userId, currency, amount);
+  const username = ctx.from!.username ? `@${ctx.from!.username}` : String(userId);
   await ctx.reply(
-    `✅ Пополнено:\nПользователь: <code>${targetId}</code>\nСумма: +${amount} ${currency}\nНовый баланс: <b>${newBalance} ${currency}</b>`,
+    `✅ <b>Баланс пополнен!</b>\n\n+${amount} ${currency}\nНовый баланс: <b>${newBalance} ${currency}</b>`,
     { parse_mode: "HTML" },
   );
-
-  try {
-    await bot.api.sendMessage(
-      targetId,
-      `✅ <b>Ваш баланс пополнен</b>\n\n+${amount} ${currency}\n\nПроверьте баланс в разделе 💲 Баланс.`,
-      { parse_mode: "HTML" },
-    );
-  } catch { /* user may not have started bot */ }
+  await notifyAdmins(
+    `➕ <b>Пополнение баланса</b>\n\n` +
+    `Пользователь: ${username} (<code>${userId}</code>)\n` +
+    `Сумма: +${amount} ${currency}\n` +
+    `Новый баланс: ${newBalance} ${currency}`,
+  );
 });
 
 // ── /menu ─────────────────────────────────────────────────────────────────────
@@ -632,10 +664,24 @@ bot.callbackQuery("menu:balance", async (ctx) => {
     {
       parse_mode: "HTML",
       reply_markup: new InlineKeyboard()
+        .text("➕ Пополнить баланс", "balance:topup").row()
         .text("💲 Вывести средства", "balance:withdraw").row()
         .text("✉️ История операций", "balance:history").row()
         .text("🏦 Вернуться в меню", "menu:back"),
     },
+  );
+});
+
+bot.callbackQuery("balance:topup", async (ctx) => {
+  const userId = ctx.from!.id;
+  setSession(userId, { awaiting: "topup_balance" });
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    `➕ <b>Пополнение баланса</b>\n\n` +
+    `Отправьте сумму и валюту через пробел.\n` +
+    `Пример: <code>100 TON</code> или <code>50 USDT</code>\n\n` +
+    `Или /cancel чтобы отменить.`,
+    { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("🏦 Вернуться в меню", "menu:back") },
   );
 });
 
@@ -965,6 +1011,33 @@ bot.on("message:text", async (ctx) => {
         link_preview_options: { is_disabled: false },
         reply_markup: new InlineKeyboard().text("🏦 Вернуться в меню", "menu:back"),
       },
+    );
+    return;
+  }
+
+  if (awaiting === "topup_balance") {
+    const parts = text.trim().split(/\s+/);
+    const amount   = parseFloat((parts[0] ?? "").replace(",", "."));
+    const currency = (parts[1] ?? "").toUpperCase();
+    if (parts.length !== 2 || isNaN(amount) || amount <= 0 || !currency) {
+      await ctx.reply(
+        "❌ Формат: <code>сумма валюта</code>\nПример: <code>100 TON</code>",
+        { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("🏦 Вернуться в меню", "menu:back") },
+      );
+      return;
+    }
+    const newBalance = creditBalance(userId, currency, amount);
+    setSession(userId, { awaiting: null });
+    const username = ctx.from.username ? `@${ctx.from.username}` : String(userId);
+    await ctx.reply(
+      `✅ <b>Баланс пополнен!</b>\n\n+${amount} ${currency}\nНовый баланс: <b>${newBalance} ${currency}</b>`,
+      { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("🏦 Вернуться в меню", "menu:back") },
+    );
+    await notifyAdmins(
+      `➕ <b>Пополнение баланса</b>\n\n` +
+      `Пользователь: ${username} (<code>${userId}</code>)\n` +
+      `Сумма: +${amount} ${currency}\n` +
+      `Новый баланс: ${newBalance} ${currency}`,
     );
     return;
   }
